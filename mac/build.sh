@@ -35,7 +35,7 @@ rm -rf "$BUILD/native" "$BUILD/settings" "$APP" "$SETTINGS_APP"
 mkdir -p "$BUILD"
 
 echo "== 1/4 本体 (C#, NativeAOT) をビルド"
-MACOSX_DEPLOYMENT_TARGET=13.0 dotnet publish ../src/Meltype.Core.CApi/Meltype.Core.CApi.csproj -c Release -r "$RID" \
+MACOSX_DEPLOYMENT_TARGET=13.3 dotnet publish ../src/Meltype.Core.CApi/Meltype.Core.CApi.csproj -c Release -r "$RID" \
     -p:PublishAot=true -p:NativeLib=Shared -p:StripSymbols=true -p:Version="$VERSION" -p:TreatWarningsAsErrors=true -o "$BUILD/native"
 
 echo "== 2/4 IME (Swift) をビルド"
@@ -138,7 +138,7 @@ else
     zenzai_missing "llama-server"
 fi
 echo "== 4/4 設定アプリ (C#, NativeAOT) をビルドして Meltype Settings.app を組み立て"
-MACOSX_DEPLOYMENT_TARGET=13.0 dotnet publish ../src/Meltype.Settings/Meltype.Settings.csproj -c Release -r "$RID" \
+MACOSX_DEPLOYMENT_TARGET=13.3 dotnet publish ../src/Meltype.Settings/Meltype.Settings.csproj -c Release -r "$RID" \
     -p:StripSymbols=true -p:Version="$VERSION" -o "$BUILD/settings"
 mkdir -p "$SETTINGS_APP/Contents/MacOS" "$SETTINGS_APP/Contents/Resources"
 # 実行ファイルと、描画に使うライブラリ (libSkiaSharp・libHarfBuzzSharp・libAvaloniaNative。実行ファイルの隣から読む)

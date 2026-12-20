@@ -8,7 +8,7 @@
   <PropertyGroup>
     <!-- WinExe: Windows でコンソールの窓を出さない (Mac・Linux では Exe と同じ) -->
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework>net9.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>MeltypeSettings</AssemblyName>
@@ -48,7 +48,7 @@
     <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)DataGrid.Substitutions.xml" />
   </ItemGroup>
   <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx-'))">
-    <LinkerArg Include="-mmacosx-version-min=13.0" />
+    <LinkerArg Include="-mmacosx-version-min=13.3" />
   </ItemGroup>
   <ItemGroup>
     <!-- 左の一覧の上のロゴ (mac/Resources/Settings/icon.png を 96px にしたもの) -->
