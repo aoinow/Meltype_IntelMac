@@ -47,9 +47,6 @@
     <TrimmerRootAssembly Include="Meltype.Core" />
     <IlcArg Include="--substitution:$(MSBuildThisFileDirectory)DataGrid.Substitutions.xml" />
   </ItemGroup>
-  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx-'))">
-    <LinkerArg Include="-mmacosx-version-min=13.3" />
-  </ItemGroup>
   <ItemGroup>
     <!-- 左の一覧の上のロゴ (mac/Resources/Settings/icon.png を 96px にしたもの) -->
     <AvaloniaResource Include="Assets\icon.png" />
