@@ -25,4 +25,7 @@
     <LinkerArg Include="-Wl,-soname,libMeltypeNative.so" />
     <LinkerArg Include="-Wl,--hash-style=both" />
   </ItemGroup>
+  <ItemGroup Condition="$(RuntimeIdentifier.StartsWith('osx-'))">
+    <LinkerArg Include="-mmacosx-version-min=13.0" />
+  </ItemGroup>
 </Project>
