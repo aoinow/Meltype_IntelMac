@@ -84,7 +84,8 @@ jobs:
           sw_vers
           swift --version
           dotnet --version
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: mozc-cache
         with:
           path: |
             ~/bazel-cache
@@ -101,7 +102,16 @@ jobs:
           echo "16c3d7aa15323a9fb69f56c7ec5733ed18bedb786680d0ba13bb12a3c8083007  $HOME/tools/bazelisk" | shasum -a 256 -c -
           chmod +x "$HOME/tools/bazelisk"
       - name: Build mozc_server
+        id: mozc-build
         run: BAZEL="$HOME/tools/bazelisk" native/mozc/build-mozc.sh "$HOME/mozc" "$HOME/bazel-cache"
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.mozc-cache.outputs.cache-hit != 'true' && steps.mozc-build.outcome == 'success'
+        with:
+          path: |
+            ~/bazel-cache
+            ~/mozc/src/third_party_cache
+            ~/mozc/ut-dictionaries
+          key: ${{ steps.mozc-cache.outputs.cache-primary-key }}
       # 配布用の署名 (Apple Developer Program の Developer ID の証明書があるときだけ。公証に時間がかかるので Pull Request ではしない)。秘密:
       #   MAC_CERT_P12_BASE64 (証明書の .p12 を Base64 にしたもの)、MAC_CERT_PASSWORD、MAC_IDENTITY ("Developer ID Application: 名前 (チームID)")
       - name: Signing certificate

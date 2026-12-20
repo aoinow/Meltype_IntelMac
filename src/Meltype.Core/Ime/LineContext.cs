@@ -49,17 +49,16 @@ internal static class LineContext
     private static readonly ImmutableArray<string> SearchWords = ["search", "検索", "command", "コマンド", "quick", "file name", "ファイル名", "filter", "フィルター", "go to", "移動", "find", "replace", "置換"];
 
     /// <summary>ターミナルのアプリ (アプリ全体がターミナル)。</summary>
-    public static readonly FrozenSet<string> TerminalProcesses =
+    public static readonly FrozenSet<string> TerminalProcesses = FrozenSet.ToFrozenSet(
     [
-        with(StringComparer.OrdinalIgnoreCase),
         "WindowsTerminal.exe", "OpenConsole.exe", "conhost.exe", "cmd.exe", "powershell.exe", "pwsh.exe",
         "wezterm-gui.exe", "alacritty.exe", "mintty.exe", "rio.exe",
         "com.apple.Terminal", "com.googlecode.iterm2", "com.github.wez.wezterm", "org.alacritty", "com.mitchellh.ghostty", "net.kovidgoyal.kitty", "dev.warp.Warp-Stable",
         "gnome-terminal-server", "konsole", "kitty", "alacritty", "wezterm-gui", "foot", "ghostty", "xterm", "tilix", "terminator", "xfce4-terminal",
-    ];
+    ], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>エディター以外の入力欄 (チャット・拡張機能の画面) も多い、Electron 製のエディター。</summary>
-    private static readonly FrozenSet<string> ElectronEditors = [with(StringComparer.OrdinalIgnoreCase), "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe"];
+    private static readonly FrozenSet<string> ElectronEditors = FrozenSet.ToFrozenSet(["Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "zed.exe"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
     /// 「コード」のアプリで、フォーカスのある入力欄がコードを書く場所か (UI Automation の名前・クラス名から)。

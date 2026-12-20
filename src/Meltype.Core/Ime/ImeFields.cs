@@ -64,5 +64,5 @@ internal static class ImeFields
     /// </summary>
     public static bool AnnouncesFocus(ImeEvent e) => e is ImeEvent.WithCaret { Caret.FocusEntered: true } && !ShellApps.Contains(e.Field?.App ?? "");
 
-    internal static readonly FrozenSet<string> ShellApps = [with(StringComparer.Ordinal), "gnome-shell"];
+    internal static readonly FrozenSet<string> ShellApps = FrozenSet.ToFrozenSet(["gnome-shell"], StringComparer.Ordinal);
 }
