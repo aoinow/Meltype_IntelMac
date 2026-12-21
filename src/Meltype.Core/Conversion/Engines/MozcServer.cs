@@ -234,6 +234,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or UnauthorizedAccessException or InvalidProtocolBufferException)
         {
+            Diagnostics.Log.Warn($"Mozc IPC エラー ({input.Type}): {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
@@ -242,7 +243,12 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
     {
         // ipc/ipc_path_manager.cc の GetPathName。Linux は先頭の '/' を NUL にした抽象名前空間の名前
         var path = $"/tmp/.mozc.{key}.session";
-        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified) { SendTimeout = TimeoutMs, ReceiveTimeout = TimeoutMs };
+        using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+        if (!OperatingSystem.IsMacOS())
+        {
+            socket.SendTimeout = TimeoutMs;
+            socket.ReceiveTimeout = TimeoutMs;
+        }
         socket.Connect(new UnixDomainSocketEndPoint(OperatingSystem.IsLinux() ? "\0" + path[1..] : path));
         socket.Send(request);
         socket.Shutdown(SocketShutdown.Send);
