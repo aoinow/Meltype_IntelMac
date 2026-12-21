@@ -147,12 +147,25 @@ jobs:
           python3 mac/Tests/test-mac-events.py mac/build/Meltype.app/Contents/Frameworks/libMeltypeNative.dylib
       - name: Check inputs (with Mozc log)
         run: |
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          printf '{"FileLog":true,"UseZenzai":false}\n' > "$tmp/config.json"
-          MELTYPE_DATA_DIR="$tmp" mac/build/Meltype.app/Contents/MacOS/Meltype --check-inputs mac/Resources/InputChecks.tsv || true
-          echo "=== meltype.log ==="
-          head -n 40 "$tmp/meltype.log" || true
+          python3 - <<'PY'
+          import ctypes, os, json, tempfile, time, shutil
+          app = os.path.abspath("mac/build/Meltype.app")
+          d = tempfile.mkdtemp(prefix="meltype-ci-")
+          with open(os.path.join(d, "config.json"), "w") as f:
+              json.dump({"FileLog": True, "UseZenzai": False}, f)
+          os.environ["MELTYPE_DATA_DIR"] = d
+          lib = ctypes.CDLL(os.path.join(app, "Contents/Frameworks/libMeltypeNative.dylib"))
+          lib.meltype_init.argtypes = [ctypes.c_char_p]
+          lib.meltype_init.restype = ctypes.c_int
+          r = lib.meltype_init(os.path.join(app, "Contents/Resources").encode())
+          print("meltype_init:", r, flush=True)
+          time.sleep(2)
+          lib.meltype_shutdown()
+          logp = os.path.join(d, "meltype.log")
+          print("=== meltype.log ===")
+          print(open(logp).read() if os.path.exists(logp) else "(no log)")
+          shutil.rmtree(d, ignore_errors=True)
+          PY
       # 公証 (notarization): 署名したときだけ。秘密 NOTARY_APPLE_ID・NOTARY_TEAM_ID・NOTARY_PASSWORD (App 用パスワード)
       - name: Notarize
         if: env.MELTYPE_MAC_IDENTITY != ''

@@ -239,8 +239,12 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         }
     }
 
+    private static long s_lastDiag;
+
     private static byte[] CallSocket(string key, byte[] request)
     {
+        var log = Environment.TickCount64 - s_lastDiag > 2000;
+        if (log) s_lastDiag = Environment.TickCount64;
         // ipc/ipc_path_manager.cc の GetPathName。Linux は先頭の '/' を NUL にした抽象名前空間の名前
         var path = $"/tmp/.mozc.{key}.session";
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -249,13 +253,18 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             socket.SendTimeout = TimeoutMs;
             socket.ReceiveTimeout = TimeoutMs;
         }
+        if (log) Diagnostics.Log.Warn($"CallSocket: connect {path} reqLen={request.Length}");
         socket.Connect(new UnixDomainSocketEndPoint(OperatingSystem.IsLinux() ? "\0" + path[1..] : path));
+        if (log) Diagnostics.Log.Warn("CallSocket: send");
         socket.Send(request);
+        if (log) Diagnostics.Log.Warn("CallSocket: shutdown");
         socket.Shutdown(SocketShutdown.Send);
+        if (log) Diagnostics.Log.Warn("CallSocket: recv");
         using var response = new MemoryStream();
         var buffer = new byte[16384];
         int read;
         while ((read = socket.Receive(buffer)) > 0) response.Write(buffer, 0, read);
+        if (log) Diagnostics.Log.Warn($"CallSocket: done respLen={response.Length}");
         return response.ToArray();
     }
 
