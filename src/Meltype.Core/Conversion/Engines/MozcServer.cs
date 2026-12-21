@@ -329,11 +329,13 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         catch (Exception ex) when (Config.DataFile.IsFileError(ex) || ex is InvalidProtocolBufferException)
         {
             // まだ無い・書いている途中
+            Diagnostics.Log.Warn($"Mozc Attach KeyFile error ({KeyFile}): {ex.GetType().Name}: {ex.Message}");
             return false;
         }
-        if (info.Key.Length == 0) return false;
+        if (info.Key.Length == 0) { Diagnostics.Log.Warn("Mozc Attach: empty key"); return false; }
         if (info.ProtocolVersion != ProtocolVersion)
         {
+            Diagnostics.Log.Warn($"Mozc Attach: protocol mismatch {info.ProtocolVersion} != {ProtocolVersion}");
             if (endForeign) End(info.ProcessId, $"IPC の版が違う ({info.ProtocolVersion})");
             return false;
         }
@@ -342,7 +344,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             End(info.ProcessId, $"同梱のものと違う実行ファイル ({running})");
             return false;
         }
-        if (Call(info.Key, new Input { Type = Input.Types.CommandType.NoOperation }) is null) return false;
+        if (Call(info.Key, new Input { Type = Input.Types.CommandType.NoOperation }) is null) { Diagnostics.Log.Warn($"Mozc Attach: NoOperation returned null for key={info.Key}"); return false; }
         if (info.ProcessId != _attachedProcessId)
         {
             _attachedProcessId = info.ProcessId;
