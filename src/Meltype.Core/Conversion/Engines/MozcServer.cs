@@ -4,6 +4,7 @@
 using System.Diagnostics;
 using System.IO.Pipes;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using Google.Protobuf;
 using Mozc.Commands;
 using Mozc.Ipc;
@@ -22,7 +23,7 @@ using Input = Mozc.Commands.Input;
 /// </summary>
 /// <param name="serverPath">mozc_server の実行ファイル。</param>
 /// <param name="profileDirectory">Mozc のプロファイル (ユーザー辞書と IPC のキーのファイルを置く)。</param>
-internal sealed class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
+internal sealed partial class MozcServer(string serverPath, string profileDirectory) : IMozcEngine
 {
     // 1 回のやり取り
     private const int TimeoutMs = 1500;
@@ -234,17 +235,12 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         }
         catch (Exception ex) when (ex is IOException or SocketException or TimeoutException or UnauthorizedAccessException or InvalidProtocolBufferException)
         {
-            Diagnostics.Log.Warn($"Mozc IPC エラー ({input.Type}): {ex.GetType().Name}: {ex.Message}");
             return null;
         }
     }
 
-    private static long s_lastDiag;
-
     private static byte[] CallSocket(string key, byte[] request)
     {
-        var log = Environment.TickCount64 - s_lastDiag > 2000;
-        if (log) s_lastDiag = Environment.TickCount64;
         // ipc/ipc_path_manager.cc の GetPathName。Linux は先頭の '/' を NUL にした抽象名前空間の名前
         var path = $"/tmp/.mozc.{key}.session";
         using var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
@@ -253,18 +249,13 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             socket.SendTimeout = TimeoutMs;
             socket.ReceiveTimeout = TimeoutMs;
         }
-        if (log) Diagnostics.Log.Warn($"CallSocket: connect {path} reqLen={request.Length}");
         socket.Connect(new UnixDomainSocketEndPoint(OperatingSystem.IsLinux() ? "\0" + path[1..] : path));
-        if (log) Diagnostics.Log.Warn("CallSocket: send");
         socket.Send(request);
-        if (log) Diagnostics.Log.Warn("CallSocket: shutdown");
         socket.Shutdown(SocketShutdown.Send);
-        if (log) Diagnostics.Log.Warn("CallSocket: recv");
         using var response = new MemoryStream();
         var buffer = new byte[16384];
         int read;
         while ((read = socket.Receive(buffer)) > 0) response.Write(buffer, 0, read);
-        if (log) Diagnostics.Log.Warn($"CallSocket: done respLen={response.Length}");
         return response.ToArray();
     }
 
@@ -330,21 +321,29 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         IPCPathInfo info;
         try
         {
-            // Windows の mozc_server は、キーのファイルを書き込みのロックを持ったまま開いている (base/process_mutex.cc)。
-            // Mozc の読み方 (ipc/ipc_path_manager.cc) と同じく、書き込み・削除を共有して読む
-            using var file = new FileStream(KeyFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            info = IPCPathInfo.Parser.ParseFrom(file);
+            if (OperatingSystem.IsMacOS())
+            {
+                // On macOS, mozc_server holds an exclusive flock() on .session.ipc.
+                // .NET FileStream fails with IOException on locked files, so read via POSIX open/read/close.
+                if (ReadKeyFileNoLock(KeyFile) is not { } bytes) return false;
+                info = IPCPathInfo.Parser.ParseFrom(bytes);
+            }
+            else
+            {
+                // Windows の mozc_server は、キーのファイルを書き込みのロックを持ったまま開いている (base/process_mutex.cc)。
+                // Mozc の読み方 (ipc/ipc_path_manager.cc) と同じく、書き込み・削除を共有して読む
+                using var file = new FileStream(KeyFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                info = IPCPathInfo.Parser.ParseFrom(file);
+            }
         }
         catch (Exception ex) when (Config.DataFile.IsFileError(ex) || ex is InvalidProtocolBufferException)
         {
             // まだ無い・書いている途中
-            Diagnostics.Log.Warn($"Mozc Attach KeyFile error ({KeyFile}): {ex.GetType().Name}: {ex.Message}");
             return false;
         }
-        if (info.Key.Length == 0) { Diagnostics.Log.Warn("Mozc Attach: empty key"); return false; }
+        if (info.Key.Length == 0) return false;
         if (info.ProtocolVersion != ProtocolVersion)
         {
-            Diagnostics.Log.Warn($"Mozc Attach: protocol mismatch {info.ProtocolVersion} != {ProtocolVersion}");
             if (endForeign) End(info.ProcessId, $"IPC の版が違う ({info.ProtocolVersion})");
             return false;
         }
@@ -353,7 +352,7 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
             End(info.ProcessId, $"同梱のものと違う実行ファイル ({running})");
             return false;
         }
-        if (Call(info.Key, new Input { Type = Input.Types.CommandType.NoOperation }) is null) { Diagnostics.Log.Warn($"Mozc Attach: NoOperation returned null for key={info.Key}"); return false; }
+        if (Call(info.Key, new Input { Type = Input.Types.CommandType.NoOperation }) is null) return false;
         if (info.ProcessId != _attachedProcessId)
         {
             _attachedProcessId = info.ProcessId;
@@ -486,6 +485,43 @@ internal sealed class MozcServer(string serverPath, string profileDirectory) : I
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return process;
+    }
+
+    [LibraryImport("libc", EntryPoint = "open", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int LibcOpen(string path, int oflag);
+
+    [LibraryImport("libc", EntryPoint = "read")]
+    private static unsafe partial nint LibcRead(int fd, byte* buf, nuint count);
+
+    [LibraryImport("libc", EntryPoint = "close")]
+    private static partial int LibcClose(int fd);
+
+    private static byte[]? ReadKeyFileNoLock(string path)
+    {
+        var fd = LibcOpen(path, 0);
+        if (fd < 0) return null;
+        try
+        {
+            using var ms = new MemoryStream();
+            Span<byte> buffer = stackalloc byte[512];
+            unsafe
+            {
+                fixed (byte* ptr = buffer)
+                {
+                    while (true)
+                    {
+                        var n = LibcRead(fd, ptr, (nuint)buffer.Length);
+                        if (n <= 0) break;
+                        ms.Write(buffer[..(int)n]);
+                    }
+                }
+            }
+            return ms.Length > 0 ? ms.ToArray() : null;
+        }
+        finally
+        {
+            LibcClose(fd);
+        }
     }
 
     // このプロセスが起動した mozc_server を終わらせる
